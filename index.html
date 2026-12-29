@@ -168,3 +168,267 @@ $('finalscore').textContent=score;show('result');
 </script>
 </body>
 </html>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Shooting Game</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#07140e;color:white;font-family:Arial,sans-serif;text-align:center}
+header{padding:16px;background:#102b1c;border-bottom:3px solid #16a34a}
+h1{color:#4ade80;margin:8px;font-size:30px}
+.panel{background:#172b20;margin:20px auto;padding:22px;border-radius:18px;width:92%;max-width:600px}
+input{display:block;width:100%;padding:14px;margin:12px auto;border-radius:9px;border:1px solid #4ade80;background:#0b1710;color:white;font-size:16px}
+button{background:#16a34a;color:white;border:0;border-radius:10px;padding:14px 20px;margin:6px;font-size:17px;font-weight:bold}
+button:active{background:#15803d}
+.hidden{display:none!important}
+#arena{width:100%;max-width:700px;height:65vh;min-height:380px;margin:auto;background:#263b2c;position:relative;overflow:hidden;border:3px solid #16a34a;border-radius:12px}
+canvas{width:100%;height:100%;display:block}
+.stats{display:flex;justify-content:space-around;gap:8px;flex-wrap:wrap;padding:12px}
+.controls{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+.controls button{min-width:85px;touch-action:none}
+#message{color:#86efac}
+</style>
+</head>
+<body>
+
+<header>
+<h1>🎯 MY SHOOTING GAME</h1>
+<p>ENTER THE BATTLEFIELD</p>
+</header>
+
+<section id="auth" class="panel">
+<h2 id="authTitle">CREATE YOUR ACCOUNT</h2>
+<input id="username" placeholder="Choose username">
+<input id="password" type="password" placeholder="Choose password">
+<button onclick="register()">REGISTER</button>
+<button onclick="login()">LOGIN</button>
+<p id="message"></p>
+</section>
+
+<section id="home" class="panel hidden">
+<h2>WELCOME, <span id="playerName"></span>!</h2>
+<h3>🏆 Best Score: <span id="best">0</span></h3>
+<button onclick="startGame()">START GAME</button>
+<button onclick="logout()">LOG OUT</button>
+</section>
+
+<section id="game" class="hidden">
+<div class="stats">
+<span>❤️ Health: <b id="health">100</b></span>
+<span>🎯 Score: <b id="score">0</b></span>
+<span>🔫 Ammo: <b id="ammo">20</b></span>
+</div>
+<div id="arena">
+<canvas id="screen"></canvas>
+</div>
+<div class="controls">
+<button id="left">⬅ MOVE</button>
+<button id="shoot">🔫 FIRE</button>
+<button id="right">MOVE ➡</button>
+<button onclick="reload()">RELOAD</button>
+<button onclick="pauseGame()">PAUSE</button>
+</div>
+<button onclick="exitGame()">EXIT GAME</button>
+</section>
+
+<script>
+let current=null, score=0, health=100, ammo=20;
+let running=false, paused=false, playerX=0.5;
+let enemies=[], bullets=[], keys={left:false,right:false};
+let lastShot=0, frame=0, animation;
+const canvas=document.getElementById("screen");
+const ctx=canvas.getContext("2d");
+
+function users(){
+return JSON.parse(localStorage.getItem("shootUsers")||"{}");
+}
+function register(){
+let u=username.value.trim(),p=password.value;
+if(!u||!p){message.textContent="Enter username and password";return;}
+let all=users();
+if(all[u]){message.textContent="Username already exists";return;}
+all[u]={password:p,best:0};
+localStorage.setItem("shootUsers",JSON.stringify(all));
+message.textContent="Account created! Now log in.";
+}
+function login(){
+let u=username.value.trim(),p=password.value,all=users();
+if(!all[u]||all[u].password!==p){
+message.textContent="Incorrect username or password";return;
+}
+current=u;
+auth.classList.add("hidden");
+home.classList.remove("hidden");
+playerName.textContent=u;
+best.textContent=all[u].best;
+}
+function logout(){
+stopGame();current=null;
+home.classList.add("hidden");
+game.classList.add("hidden");
+auth.classList.remove("hidden");
+}
+function saveScore(){
+if(!current)return;
+let all=users();
+all[current].best=Math.max(all[current].best,score);
+localStorage.setItem("shootUsers",JSON.stringify(all));
+best.textContent=all[current].best;
+}
+function startGame(){
+home.classList.add("hidden");
+game.classList.remove("hidden");
+score=0;health=100;ammo=20;playerX=.5;
+enemies=[];bullets=[];frame=0;
+running=true;paused=false;
+resize();
+updateStats();
+loop();
+}
+function resize(){
+let r=canvas.getBoundingClientRect();
+canvas.width=r.width*devicePixelRatio;
+canvas.height=r.height*devicePixelRatio;
+ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+}
+function drawBackground(w,h){
+let sky=ctx.createLinearGradient(0,0,0,h);
+sky.addColorStop(0,"#718477");
+sky.addColorStop(1,"#17251b");
+ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
+ctx.fillStyle="#26352a";
+for(let i=0;i<7;i++){
+let x=i*w/6;
+ctx.fillRect(x,h*.35,w*.09,h*.28);
+ctx.fillStyle="#405044";
+ctx.fillRect(x+10,h*.35+15,w*.06,h*.08);
+ctx.fillStyle="#26352a";
+}
+ctx.fillStyle="#17251a";
+ctx.fillRect(0,h*.68,w,h*.32);
+for(let i=0;i<20;i++){
+ctx.fillStyle=i%2?"#46533d":"#354332";
+ctx.beginPath();
+ctx.arc((i*97+frame*.2)%(w+30),h*.72+(i%4)*25,12,0,Math.PI*2);
+ctx.fill();
+}
+}
+function drawSoldier(w,h){
+let x=playerX*w,y=h*.82;
+ctx.save();ctx.translate(x,y);
+ctx.fillStyle="#111c14";
+ctx.fillRect(-19,-55,38,53);
+ctx.fillStyle="#59634a";
+ctx.beginPath();ctx.arc(0,-69,17,0,Math.PI*2);ctx.fill();
+ctx.fillStyle="#18221b";
+ctx.fillRect(-18,-82,36,10);
+ctx.fillStyle="#b7aa83";
+ctx.fillRect(-9,-72,18,5);
+ctx.fillStyle="#273027";
+ctx.fillRect(-16,-3,12,24);
+ctx.fillRect(5,-3,12,24);
+ctx.fillStyle="#151b18";
+ctx.fillRect(-10,-48,44,7);
+ctx.fillRect(27,-51,5,12);
+ctx.restore();
+}
+function drawEnemy(e,w,h){
+let x=e.x*w,y=e.y*h;
+ctx.fillStyle="#36251d";
+ctx.fillRect(x-12,y-25,24,29);
+ctx.fillStyle="#bb8c68";
+ctx.beginPath();ctx.arc(x,y-34,11,0,7);ctx.fill();
+ctx.fillStyle="#20251d";
+ctx.fillRect(x-13,y-44,26,7);
+}
+function shoot(){
+if(!running||paused||ammo<=0)return;
+let now=Date.now();
+if(now-lastShot<220)return;
+lastShot=now;ammo--;
+bullets.push({x:playerX,y:.78});
+updateStats();
+}
+function reload(){
+if(running&&!paused)ammo=20;
+updateStats();
+}
+function updateStats(){
+healthEl.textContent=health;
+scoreEl.textContent=score;
+ammoEl.textContent=ammo;
+}
+const healthEl=document.getElementById("health");
+const scoreEl=document.getElementById("score");
+const ammoEl=document.getElementById("ammo");
+function loop(){
+if(!running)return;
+if(!paused){
+frame++;
+let w=canvas.clientWidth,h=canvas.clientHeight;
+if(keys.left)playerX=Math.max(.07,playerX-.008);
+if(keys.right)playerX=Math.min(.93,playerX+.008);
+if(frame%75===0)enemies.push({x:.08+Math.random()*.84,y:.08});
+bullets.forEach(b=>b.y-=.025);
+enemies.forEach(e=>e.y+=.0025);
+for(let i=enemies.length-1;i>=0;i--){
+let e=enemies[i];
+for(let j=bullets.length-1;j>=0;j--){
+let b=bullets[j];
+if(Math.abs(e.x-b.x)<.07&&Math.abs(e.y-b.y)<.07){
+enemies.splice(i,1);bullets.splice(j,1);
+score+=10;break;
+}
+}
+if(enemies[i]&&e.y>.78){
+enemies.splice(i,1);health-=10;
+}
+}
+bullets=bullets.filter(b=>b.y>0);
+if(health<=0){
+health=0;updateStats();stopGame();saveScore();
+alert("MISSION OVER! Your score: "+score);
+game.classList.add("hidden");home.classList.remove("hidden");
+return;
+}
+updateStats();
+}
+let w=canvas.clientWidth,h=canvas.clientHeight;
+ctx.clearRect(0,0,w,h);
+drawBackground(w,h);
+enemies.forEach(e=>drawEnemy(e,w,h));
+ctx.fillStyle="#facc15";
+bullets.forEach(b=>{
+ctx.beginPath();ctx.arc(b.x*w,b.y*h,4,0,7);ctx.fill();
+});
+drawSoldier(w,h);
+animation=requestAnimationFrame(loop);
+}
+function stopGame(){
+running=false;cancelAnimationFrame(animation);
+saveScore();
+}
+function pauseGame(){
+paused=!paused;
+}
+function exitGame(){
+stopGame();game.classList.add("hidden");
+home.classList.remove("hidden");
+}
+function hold(id,key){
+let b=document.getElementById(id);
+b.addEventListener("pointerdown",e=>{e.preventDefault();keys[key]=true;});
+["pointerup","pointerleave","pointercancel"].forEach(ev=>
+b.addEventListener(ev,()=>keys[key]=false));
+}
+hold("left","left");hold("right","right");
+document.getElementById("shoot").addEventListener("pointerdown",shoot);
+window.addEventListener("resize",()=>{if(running)resize();});
+</script>
+</body>
+</html>
+
