@@ -1,1 +1,170 @@
 
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Shooting Game</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#07150D;color:white;font-family:Arial;text-align:center}
+header{padding:25px;background:#123D24;border-bottom:2px solid #16A34A}
+h1{color:#4ADE80}
+button{background:#16A34A;color:white;border:0;padding:14px 20px;border-radius:9px;margin:7px;font-size:16px}
+input{display:block;width:90%;max-width:330px;padding:14px;margin:12px auto;background:#102719;border:1px solid #16A34A;border-radius:8px;color:white}
+.panel{background:#1B2B20;margin:22px auto;padding:22px;border-radius:15px;max-width:430px;width:92%}
+.hidden{display:none}
+#arena{height:420px;max-width:600px;margin:15px auto;background:linear-gradient(#234D30,#102719);border:2px solid #4ADE80;border-radius:12px;position:relative;overflow:hidden}
+#player{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);font-size:38px}
+.enemy{position:absolute;font-size:30px}
+.bullet{position:absolute;color:#FDE047;font-size:25px}
+.controls{display:flex;justify-content:center;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<header>
+<h1>🎯 MY SHOOTING GAME</h1>
+<p>ENTER THE BATTLEFIELD</p>
+</header>
+
+<section id="home" class="panel">
+<h2>Welcome, Soldier!</h2>
+<p>Your battlefield adventure begins here.</p>
+<button onclick="show('register')">CREATE ACCOUNT</button>
+<button onclick="show('login')">PLAYER LOGIN</button>
+</section>
+
+<section id="register" class="panel hidden">
+<h2>Create Account</h2>
+<input id="newname" placeholder="Username">
+<input id="newemail" type="email" placeholder="Email">
+<input id="newpass" type="password" placeholder="Password (6+ characters)">
+<button onclick="register()">REGISTER</button>
+<button onclick="show('home')">BACK</button>
+<p id="regmsg"></p>
+</section>
+
+<section id="login" class="panel hidden">
+<h2>Player Login</h2>
+<input id="email" type="email" placeholder="Email">
+<input id="pass" type="password" placeholder="Password">
+<button onclick="login()">LOGIN</button>
+<button onclick="show('home')">BACK</button>
+<p id="loginmsg"></p>
+</section>
+
+<section id="dashboard" class="panel hidden">
+<h2>Welcome, <span id="username"></span>!</h2>
+<p>🏆 Best score: <span id="best">0</span></p>
+<button onclick="startGame()">START GAME</button>
+<button onclick="logout()">LOG OUT</button>
+</section>
+
+<section id="game" class="panel hidden">
+<h2>⚔️ BATTLEFIELD</h2>
+<p>Score: <span id="score">0</span> | Health: <span id="health">100</span></p>
+<div id="arena"><div id="player">🪖</div></div>
+<div class="controls">
+<button onclick="move(-10)">⬅ LEFT</button>
+<button onclick="shoot()">🔫 SHOOT</button>
+<button onclick="move(10)">RIGHT ➡</button>
+</div>
+<button onclick="endGame()">END GAME</button>
+</section>
+
+<section id="result" class="panel hidden">
+<h2>MISSION OVER!</h2>
+<p>Your score: <span id="finalscore">0</span></p>
+<button onclick="startGame()">PLAY AGAIN</button>
+<button onclick="dashboard()">DASHBOARD</button>
+</section>
+
+<script>
+let currentUser=null,score=0,health=100,position=50;
+let gameTimer,enemyTimer,enemies=[];
+const $=id=>document.getElementById(id);
+function show(id){
+['home','register','login','dashboard','game','result'].forEach(x=>$(x).classList.add('hidden'));
+$(id).classList.remove('hidden');
+}
+function getUsers(){return JSON.parse(localStorage.getItem('players')||'{}')}
+function register(){
+let name=$('newname').value.trim(),email=$('newemail').value.trim().toLowerCase(),password=$('newpass').value;
+if(!name||!email||password.length<6){$('regmsg').textContent='Enter all details. Password must have 6 characters.';return}
+let users=getUsers();
+if(users[email]){$('regmsg').textContent='Account already exists.';return}
+users[email]={name,score:0,password};
+localStorage.setItem('players',JSON.stringify(users));
+currentUser=email;dashboard();
+}
+function login(){
+let email=$('email').value.trim().toLowerCase(),password=$('pass').value,users=getUsers();
+if(!users[email]||users[email].password!==password){$('loginmsg').textContent='Incorrect login details.';return}
+currentUser=email;dashboard();
+}
+function dashboard(){
+let users=getUsers();
+if(!currentUser||!users[currentUser])return;
+$('username').textContent=users[currentUser].name;
+$('best').textContent=users[currentUser].score;
+show('dashboard');
+}
+function logout(){currentUser=null;show('home')}
+function startGame(){
+clearInterval(gameTimer);clearInterval(enemyTimer);
+score=0;health=100;position=50;enemies=[];
+$('score').textContent=0;$('health').textContent=100;
+$('arena').querySelectorAll('.enemy,.bullet').forEach(e=>e.remove());
+$('player').style.left='50%';show('game');
+enemyTimer=setInterval(createEnemy,1100);
+gameTimer=setInterval(update,40);
+}
+function move(n){
+position=Math.max(5,Math.min(95,position+n));
+$('player').style.left=position+'%';
+}
+function createEnemy(){
+let e=document.createElement('div');
+e.className='enemy';e.textContent='👾';
+e.style.left=(5+Math.random()*85)+'%';
+e.style.top='0px';$('arena').appendChild(e);enemies.push(e);
+}
+function shoot(){
+let b=document.createElement('div');
+b.className='bullet';b.textContent='●';
+b.style.left=position+'%';b.style.bottom='65px';
+$('arena').appendChild(b);
+let timer=setInterval(()=>{
+let y=parseInt(b.style.bottom)+10;b.style.bottom=y+'px';
+for(let i=enemies.length-1;i>=0;i--){
+let e=enemies[i];
+if(e.isConnected&&Math.abs(e.offsetLeft-b.offsetLeft)<35&&Math.abs(e.offsetTop-(420-y))<40){
+e.remove();enemies.splice(i,1);score+=10;$('score').textContent=score;
+b.remove();clearInterval(timer);return;
+}}
+if(y>420){b.remove();clearInterval(timer)}
+},30);
+}
+function update(){
+for(let i=enemies.length-1;i>=0;i--){
+let e=enemies[i];if(!e.isConnected){enemies.splice(i,1);continue}
+let y=e.offsetTop+2;e.style.top=y+'px';
+if(y>350&&Math.abs(e.offsetLeft-($('player').offsetLeft+$('player').offsetWidth/2))<45){
+e.remove();enemies.splice(i,1);health-=20;$('health').textContent=health;
+if(health<=0){endGame();return}
+}else if(y>420){e.remove();enemies.splice(i,1)}
+}
+}
+function endGame(){
+clearInterval(gameTimer);clearInterval(enemyTimer);
+let users=getUsers();
+if(currentUser&&users[currentUser]){
+users[currentUser].score=Math.max(users[currentUser].score,score);
+localStorage.setItem('players',JSON.stringify(users));
+}
+$('finalscore').textContent=score;show('result');
+}
+</script>
+</body>
+</html>
