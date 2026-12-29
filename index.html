@@ -1,434 +1,131 @@
 
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>My Shooting Game</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;background:#07150D;color:white;font-family:Arial;text-align:center}
-header{padding:25px;background:#123D24;border-bottom:2px solid #16A34A}
-h1{color:#4ADE80}
-button{background:#16A34A;color:white;border:0;padding:14px 20px;border-radius:9px;margin:7px;font-size:16px}
-input{display:block;width:90%;max-width:330px;padding:14px;margin:12px auto;background:#102719;border:1px solid #16A34A;border-radius:8px;color:white}
-.panel{background:#1B2B20;margin:22px auto;padding:22px;border-radius:15px;max-width:430px;width:92%}
-.hidden{display:none}
-#arena{height:420px;max-width:600px;margin:15px auto;background:linear-gradient(#234D30,#102719);border:2px solid #4ADE80;border-radius:12px;position:relative;overflow:hidden}
-#player{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);font-size:38px}
-.enemy{position:absolute;font-size:30px}
-.bullet{position:absolute;color:#FDE047;font-size:25px}
-.controls{display:flex;justify-content:center;flex-wrap:wrap}
-</style>
-</head>
-<body>
-<header>
-<h1>🎯 MY SHOOTING GAME</h1>
-<p>ENTER THE BATTLEFIELD</p>
-</header>
-
-<section id="home" class="panel">
-<h2>Welcome, Soldier!</h2>
-<p>Your battlefield adventure begins here.</p>
-<button onclick="show('register')">CREATE ACCOUNT</button>
-<button onclick="show('login')">PLAYER LOGIN</button>
-</section>
-
-<section id="register" class="panel hidden">
-<h2>Create Account</h2>
-<input id="newname" placeholder="Username">
-<input id="newemail" type="email" placeholder="Email">
-<input id="newpass" type="password" placeholder="Password (6+ characters)">
-<button onclick="register()">REGISTER</button>
-<button onclick="show('home')">BACK</button>
-<p id="regmsg"></p>
-</section>
-
-<section id="login" class="panel hidden">
-<h2>Player Login</h2>
-<input id="email" type="email" placeholder="Email">
-<input id="pass" type="password" placeholder="Password">
-<button onclick="login()">LOGIN</button>
-<button onclick="show('home')">BACK</button>
-<p id="loginmsg"></p>
-</section>
-
-<section id="dashboard" class="panel hidden">
-<h2>Welcome, <span id="username"></span>!</h2>
-<p>🏆 Best score: <span id="best">0</span></p>
-<button onclick="startGame()">START GAME</button>
-<button onclick="logout()">LOG OUT</button>
-</section>
-
-<section id="game" class="panel hidden">
-<h2>⚔️ BATTLEFIELD</h2>
-<p>Score: <span id="score">0</span> | Health: <span id="health">100</span></p>
-<div id="arena"><div id="player">🪖</div></div>
-<div class="controls">
-<button onclick="move(-10)">⬅ LEFT</button>
-<button onclick="shoot()">🔫 SHOOT</button>
-<button onclick="move(10)">RIGHT ➡</button>
-</div>
-<button onclick="endGame()">END GAME</button>
-</section>
-
-<section id="result" class="panel hidden">
-<h2>MISSION OVER!</h2>
-<p>Your score: <span id="finalscore">0</span></p>
-<button onclick="startGame()">PLAY AGAIN</button>
-<button onclick="dashboard()">DASHBOARD</button>
-</section>
-
-<script>
-let currentUser=null,score=0,health=100,position=50;
-let gameTimer,enemyTimer,enemies=[];
-const $=id=>document.getElementById(id);
-function show(id){
-['home','register','login','dashboard','game','result'].forEach(x=>$(x).classList.add('hidden'));
-$(id).classList.remove('hidden');
-}
-function getUsers(){return JSON.parse(localStorage.getItem('players')||'{}')}
-function register(){
-let name=$('newname').value.trim(),email=$('newemail').value.trim().toLowerCase(),password=$('newpass').value;
-if(!name||!email||password.length<6){$('regmsg').textContent='Enter all details. Password must have 6 characters.';return}
-let users=getUsers();
-if(users[email]){$('regmsg').textContent='Account already exists.';return}
-users[email]={name,score:0,password};
-localStorage.setItem('players',JSON.stringify(users));
-currentUser=email;dashboard();
-}
-function login(){
-let email=$('email').value.trim().toLowerCase(),password=$('pass').value,users=getUsers();
-if(!users[email]||users[email].password!==password){$('loginmsg').textContent='Incorrect login details.';return}
-currentUser=email;dashboard();
-}
-function dashboard(){
-let users=getUsers();
-if(!currentUser||!users[currentUser])return;
-$('username').textContent=users[currentUser].name;
-$('best').textContent=users[currentUser].score;
-show('dashboard');
-}
-function logout(){currentUser=null;show('home')}
-function startGame(){
-clearInterval(gameTimer);clearInterval(enemyTimer);
-score=0;health=100;position=50;enemies=[];
-$('score').textContent=0;$('health').textContent=100;
-$('arena').querySelectorAll('.enemy,.bullet').forEach(e=>e.remove());
-$('player').style.left='50%';show('game');
-enemyTimer=setInterval(createEnemy,1100);
-gameTimer=setInterval(update,40);
-}
-function move(n){
-position=Math.max(5,Math.min(95,position+n));
-$('player').style.left=position+'%';
-}
-function createEnemy(){
-let e=document.createElement('div');
-e.className='enemy';e.textContent='👾';
-e.style.left=(5+Math.random()*85)+'%';
-e.style.top='0px';$('arena').appendChild(e);enemies.push(e);
-}
-function shoot(){
-let b=document.createElement('div');
-b.className='bullet';b.textContent='●';
-b.style.left=position+'%';b.style.bottom='65px';
-$('arena').appendChild(b);
-let timer=setInterval(()=>{
-let y=parseInt(b.style.bottom)+10;b.style.bottom=y+'px';
-for(let i=enemies.length-1;i>=0;i--){
-let e=enemies[i];
-if(e.isConnected&&Math.abs(e.offsetLeft-b.offsetLeft)<35&&Math.abs(e.offsetTop-(420-y))<40){
-e.remove();enemies.splice(i,1);score+=10;$('score').textContent=score;
-b.remove();clearInterval(timer);return;
-}}
-if(y>420){b.remove();clearInterval(timer)}
-},30);
-}
-function update(){
-for(let i=enemies.length-1;i>=0;i--){
-let e=enemies[i];if(!e.isConnected){enemies.splice(i,1);continue}
-let y=e.offsetTop+2;e.style.top=y+'px';
-if(y>350&&Math.abs(e.offsetLeft-($('player').offsetLeft+$('player').offsetWidth/2))<45){
-e.remove();enemies.splice(i,1);health-=20;$('health').textContent=health;
-if(health<=0){endGame();return}
-}else if(y>420){e.remove();enemies.splice(i,1)}
-}
-}
-function endGame(){
-clearInterval(gameTimer);clearInterval(enemyTimer);
-let users=getUsers();
-if(currentUser&&users[currentUser]){
-users[currentUser].score=Math.max(users[currentUser].score,score);
-localStorage.setItem('players',JSON.stringify(users));
-}
-$('finalscore').textContent=score;show('result');
-}
-</script>
-</body>
-</html>
 
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>My Shooting Game</title>
+<title>MY SHOOTING GAME</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#07140e;color:white;font-family:Arial,sans-serif;text-align:center}
-header{padding:16px;background:#102b1c;border-bottom:3px solid #16a34a}
-h1{color:#4ade80;margin:8px;font-size:30px}
-.panel{background:#172b20;margin:20px auto;padding:22px;border-radius:18px;width:92%;max-width:600px}
-input{display:block;width:100%;padding:14px;margin:12px auto;border-radius:9px;border:1px solid #4ade80;background:#0b1710;color:white;font-size:16px}
-button{background:#16a34a;color:white;border:0;border-radius:10px;padding:14px 20px;margin:6px;font-size:17px;font-weight:bold}
-button:active{background:#15803d}
-.hidden{display:none!important}
-#arena{width:100%;max-width:700px;height:65vh;min-height:380px;margin:auto;background:#263b2c;position:relative;overflow:hidden;border:3px solid #16a34a;border-radius:12px}
-canvas{width:100%;height:100%;display:block}
-.stats{display:flex;justify-content:space-around;gap:8px;flex-wrap:wrap;padding:12px}
-.controls{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
-.controls button{min-width:85px;touch-action:none}
-#message{color:#86efac}
+body{
+ margin:0;background:#07140d;color:white;
+ font-family:Arial,sans-serif;text-align:center;
+}
+header{
+ background:#102c1c;padding:18px;
+ border-bottom:3px solid #20c968;
+}
+h1{color:#35df79;margin:5px;font-size:30px}
+button{
+ background:#159c4b;color:white;border:0;
+ padding:14px 22px;border-radius:10px;
+ font-size:17px;margin:5px;font-weight:bold;
+}
+.panel{
+ background:#172c20;padding:20px;
+ margin:15px auto;border-radius:15px;
+ max-width:700px;
+}
+#arena{
+ position:relative;width:100%;max-width:850px;
+ height:480px;margin:auto;overflow:hidden;
+ background:
+ linear-gradient(#0004,#0008),
+ url('https://images.unsplash.com/photo-1518837695005-2083093ee35b?w=1200');
+ background-size:cover;background-position:center;
+ border:3px solid #249d52;
+}
+#soldier{
+ position:absolute;bottom:35px;left:42%;
+ font-size:65px;z-index:3;
+}
+.enemy{
+ position:absolute;top:80px;font-size:55px;
+}
+#enemy1{left:15%}
+#enemy2{left:72%}
+#score,#health{font-size:20px;color:#55ee8b}
+#message{font-size:20px;color:#f9d75b}
+.controls{margin:15px}
+.controls button{min-width:75px}
+.hidden{display:none}
+@media(max-width:600px){
+ #arena{height:420px}
+ h1{font-size:25px}
+ #soldier{font-size:55px}
+ .enemy{font-size:45px}
+}
 </style>
 </head>
 <body>
 
 <header>
 <h1>🎯 MY SHOOTING GAME</h1>
-<p>ENTER THE BATTLEFIELD</p>
+<p>TACTICAL ARCADE BATTLE</p>
 </header>
 
-<section id="auth" class="panel">
-<h2 id="authTitle">CREATE YOUR ACCOUNT</h2>
-<input id="username" placeholder="Choose username">
-<input id="password" type="password" placeholder="Choose password">
-<button onclick="register()">REGISTER</button>
-<button onclick="login()">LOGIN</button>
-<p id="message"></p>
-</section>
-
-<section id="home" class="panel hidden">
-<h2>WELCOME, <span id="playerName"></span>!</h2>
-<h3>🏆 Best Score: <span id="best">0</span></h3>
-<button onclick="startGame()">START GAME</button>
-<button onclick="logout()">LOG OUT</button>
-</section>
-
-<section id="game" class="hidden">
-<div class="stats">
-<span>❤️ Health: <b id="health">100</b></span>
-<span>🎯 Score: <b id="score">0</b></span>
-<span>🔫 Ammo: <b id="ammo">20</b></span>
+<div class="panel" id="welcome">
+<h2>WELCOME SOLDIER</h2>
+<p>Prepare for your mission.</p>
+<button onclick="startGame()">START MISSION</button>
 </div>
+
+<div id="game" class="hidden">
+<div class="panel">
+<span id="score">SCORE: 0</span>
+<br><br>
+<span id="health">HEALTH: 100%</span>
+<p id="message">MISSION ACTIVE</p>
+</div>
+
 <div id="arena">
-<canvas id="screen"></canvas>
+<div id="soldier">🪖</div>
+<div class="enemy" id="enemy1">🪖</div>
+<div class="enemy" id="enemy2">🪖</div>
 </div>
+
 <div class="controls">
-<button id="left">⬅ MOVE</button>
-<button id="shoot">🔫 FIRE</button>
-<button id="right">MOVE ➡</button>
-<button onclick="reload()">RELOAD</button>
-<button onclick="pauseGame()">PAUSE</button>
+<button onclick="move(-20)">⬅ LEFT</button>
+<button onclick="shoot()">FIRE</button>
+<button onclick="move(20)">RIGHT ➡</button>
 </div>
-<button onclick="exitGame()">EXIT GAME</button>
-</section>
+<button onclick="restart()">RESTART</button>
+</div>
 
 <script>
-let current=null, score=0, health=100, ammo=20;
-let running=false, paused=false, playerX=0.5;
-let enemies=[], bullets=[], keys={left:false,right:false};
-let lastShot=0, frame=0, animation;
-const canvas=document.getElementById("screen");
-const ctx=canvas.getContext("2d");
+let score=0,health=100,position=42,active=false;
 
-function users(){
-return JSON.parse(localStorage.getItem("shootUsers")||"{}");
-}
-function register(){
-let u=username.value.trim(),p=password.value;
-if(!u||!p){message.textContent="Enter username and password";return;}
-let all=users();
-if(all[u]){message.textContent="Username already exists";return;}
-all[u]={password:p,best:0};
-localStorage.setItem("shootUsers",JSON.stringify(all));
-message.textContent="Account created! Now log in.";
-}
-function login(){
-let u=username.value.trim(),p=password.value,all=users();
-if(!all[u]||all[u].password!==p){
-message.textContent="Incorrect username or password";return;
-}
-current=u;
-auth.classList.add("hidden");
-home.classList.remove("hidden");
-playerName.textContent=u;
-best.textContent=all[u].best;
-}
-function logout(){
-stopGame();current=null;
-home.classList.add("hidden");
-game.classList.add("hidden");
-auth.classList.remove("hidden");
-}
-function saveScore(){
-if(!current)return;
-let all=users();
-all[current].best=Math.max(all[current].best,score);
-localStorage.setItem("shootUsers",JSON.stringify(all));
-best.textContent=all[current].best;
-}
 function startGame(){
-home.classList.add("hidden");
-game.classList.remove("hidden");
-score=0;health=100;ammo=20;playerX=.5;
-enemies=[];bullets=[];frame=0;
-running=true;paused=false;
-resize();
-updateStats();
-loop();
+ score=0;health=100;position=42;active=true;
+ document.getElementById('welcome').classList.add('hidden');
+ document.getElementById('game').classList.remove('hidden');
+ update();
 }
-function resize(){
-let r=canvas.getBoundingClientRect();
-canvas.width=r.width*devicePixelRatio;
-canvas.height=r.height*devicePixelRatio;
-ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+
+function update(){
+ document.getElementById('score').textContent='SCORE: '+score;
+ document.getElementById('health').textContent='HEALTH: '+health+'%';
+ document.getElementById('soldier').style.left=position+'%';
 }
-function drawBackground(w,h){
-let sky=ctx.createLinearGradient(0,0,0,h);
-sky.addColorStop(0,"#718477");
-sky.addColorStop(1,"#17251b");
-ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
-ctx.fillStyle="#26352a";
-for(let i=0;i<7;i++){
-let x=i*w/6;
-ctx.fillRect(x,h*.35,w*.09,h*.28);
-ctx.fillStyle="#405044";
-ctx.fillRect(x+10,h*.35+15,w*.06,h*.08);
-ctx.fillStyle="#26352a";
+
+function move(amount){
+ if(!active)return;
+ position=Math.max(0,Math.min(90,position+amount));
+ update();
 }
-ctx.fillStyle="#17251a";
-ctx.fillRect(0,h*.68,w,h*.32);
-for(let i=0;i<20;i++){
-ctx.fillStyle=i%2?"#46533d":"#354332";
-ctx.beginPath();
-ctx.arc((i*97+frame*.2)%(w+30),h*.72+(i%4)*25,12,0,Math.PI*2);
-ctx.fill();
-}
-}
-function drawSoldier(w,h){
-let x=playerX*w,y=h*.82;
-ctx.save();ctx.translate(x,y);
-ctx.fillStyle="#111c14";
-ctx.fillRect(-19,-55,38,53);
-ctx.fillStyle="#59634a";
-ctx.beginPath();ctx.arc(0,-69,17,0,Math.PI*2);ctx.fill();
-ctx.fillStyle="#18221b";
-ctx.fillRect(-18,-82,36,10);
-ctx.fillStyle="#b7aa83";
-ctx.fillRect(-9,-72,18,5);
-ctx.fillStyle="#273027";
-ctx.fillRect(-16,-3,12,24);
-ctx.fillRect(5,-3,12,24);
-ctx.fillStyle="#151b18";
-ctx.fillRect(-10,-48,44,7);
-ctx.fillRect(27,-51,5,12);
-ctx.restore();
-}
-function drawEnemy(e,w,h){
-let x=e.x*w,y=e.y*h;
-ctx.fillStyle="#36251d";
-ctx.fillRect(x-12,y-25,24,29);
-ctx.fillStyle="#bb8c68";
-ctx.beginPath();ctx.arc(x,y-34,11,0,7);ctx.fill();
-ctx.fillStyle="#20251d";
-ctx.fillRect(x-13,y-44,26,7);
-}
+
 function shoot(){
-if(!running||paused||ammo<=0)return;
-let now=Date.now();
-if(now-lastShot<220)return;
-lastShot=now;ammo--;
-bullets.push({x:playerX,y:.78});
-updateStats();
+ if(!active)return;
+ score+=10;
+ document.getElementById('message').textContent='TARGET HIT! +10';
+ update();
 }
-function reload(){
-if(running&&!paused)ammo=20;
-updateStats();
+
+function restart(){
+ startGame();
 }
-function updateStats(){
-healthEl.textContent=health;
-scoreEl.textContent=score;
-ammoEl.textContent=ammo;
-}
-const healthEl=document.getElementById("health");
-const scoreEl=document.getElementById("score");
-const ammoEl=document.getElementById("ammo");
-function loop(){
-if(!running)return;
-if(!paused){
-frame++;
-let w=canvas.clientWidth,h=canvas.clientHeight;
-if(keys.left)playerX=Math.max(.07,playerX-.008);
-if(keys.right)playerX=Math.min(.93,playerX+.008);
-if(frame%75===0)enemies.push({x:.08+Math.random()*.84,y:.08});
-bullets.forEach(b=>b.y-=.025);
-enemies.forEach(e=>e.y+=.0025);
-for(let i=enemies.length-1;i>=0;i--){
-let e=enemies[i];
-for(let j=bullets.length-1;j>=0;j--){
-let b=bullets[j];
-if(Math.abs(e.x-b.x)<.07&&Math.abs(e.y-b.y)<.07){
-enemies.splice(i,1);bullets.splice(j,1);
-score+=10;break;
-}
-}
-if(enemies[i]&&e.y>.78){
-enemies.splice(i,1);health-=10;
-}
-}
-bullets=bullets.filter(b=>b.y>0);
-if(health<=0){
-health=0;updateStats();stopGame();saveScore();
-alert("MISSION OVER! Your score: "+score);
-game.classList.add("hidden");home.classList.remove("hidden");
-return;
-}
-updateStats();
-}
-let w=canvas.clientWidth,h=canvas.clientHeight;
-ctx.clearRect(0,0,w,h);
-drawBackground(w,h);
-enemies.forEach(e=>drawEnemy(e,w,h));
-ctx.fillStyle="#facc15";
-bullets.forEach(b=>{
-ctx.beginPath();ctx.arc(b.x*w,b.y*h,4,0,7);ctx.fill();
-});
-drawSoldier(w,h);
-animation=requestAnimationFrame(loop);
-}
-function stopGame(){
-running=false;cancelAnimationFrame(animation);
-saveScore();
-}
-function pauseGame(){
-paused=!paused;
-}
-function exitGame(){
-stopGame();game.classList.add("hidden");
-home.classList.remove("hidden");
-}
-function hold(id,key){
-let b=document.getElementById(id);
-b.addEventListener("pointerdown",e=>{e.preventDefault();keys[key]=true;});
-["pointerup","pointerleave","pointercancel"].forEach(ev=>
-b.addEventListener(ev,()=>keys[key]=false));
-}
-hold("left","left");hold("right","right");
-document.getElementById("shoot").addEventListener("pointerdown",shoot);
-window.addEventListener("resize",()=>{if(running)resize();});
 </script>
 </body>
 </html>
-
